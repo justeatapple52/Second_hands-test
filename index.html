@@ -177,23 +177,20 @@ p.note.ok,p.note.ng{font-weight:500;font-size:14px}
 <section class="view" id="vBetween">
   <div class="card">
     <div class="steps" id="betweenSteps"></div>
-    <h2>첫 번째 앱을 마쳤어요</h2>
-    <p class="lead">이제 두 번째 앱으로 같은 과업을 한 번 더 진행합니다. 상품 가격은 첫 번째 앱과 다를 수 있어요.</p>
+    <h2>첫 번째 앱과 설문을 마쳤어요</h2>
+    <p class="lead">이제 두 번째 앱으로 같은 과업을 한 번 더 진행합니다. 상품 가격은 첫 번째 앱과 다를 수 있어요. 끝나면 같은 설문에 한 번 더 답하게 돼요.</p>
     <button class="btn" id="toSecond">두 번째 앱으로</button>
   </div>
 </section>
 
-<!-- 5. 사후 설문 (두 앱 모두 끝난 뒤, 실험군 기준) -->
+<!-- 5. 사후 설문 (각 앱이 끝날 때마다, 방금 사용한 앱 기준) -->
 <section class="view" id="vSurvey">
   <div class="card">
     <div class="steps" id="surveySteps"></div>
-    <h2>사후 설문</h2>
+    <h2 id="surveyTitle">사후 설문</h2>
     <div class="must" id="basis"></div>
     <p class="scaleLegend">1 전혀 그렇지 않다 · 2 그렇지 않다 · 3 보통이다 · 4 그렇다 · 5 매우 그렇다</p>
     <div id="qs"></div>
-    <h3 class="grp">자유 응답</h3>
-    <div class="q"><p>13. 가장 불편했던 순간은 언제였나요?</p><textarea class="inp" id="q13" placeholder="자유롭게 적어주세요 (선택)"></textarea></div>
-    <div class="q" style="border-bottom:0"><p>14. 가장 편했던 점은 무엇이었나요?</p><textarea class="inp" id="q14" placeholder="자유롭게 적어주세요 (선택)"></textarea></div>
     <button class="btn" id="submit" disabled>제출</button>
     <p class="note" id="leftNote"></p>
   </div>
@@ -233,7 +230,6 @@ p.note.ok,p.note.ng{font-weight:500;font-size:14px}
     <h2 style="margin-top:24px;font-size:17px">사후 설문</h2>
     <div class="avgs" id="surveyAvg"></div>
     <div class="scroll"><table id="surveyTable"></table></div>
-    <div id="freeList" class="note" style="line-height:1.7;color:#333"></div>
     <details class="log" style="margin-top:14px"><summary>이동 경로 보기</summary><div id="pathList" class="note" style="line-height:1.7"></div></details>
     <div class="btnrow"><button class="btn ghost" id="copyOne">이번 결과 복사 (CSV)</button><button class="btn" id="next">다음 참가자</button></div>
     </div>
@@ -281,7 +277,7 @@ const answerK=perm=>perm.indexOf(0);
 const K8=[0,1,2,3,4,5,6,7];
 function makePerms(){const a=shuffle(K8);let b;do{b=shuffle(K8)}while(answerK(b)===answerK(a));return [a,b]}
 
-function stepsHTML(n){return [0,1,2,3].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}
+function stepsHTML(n){return [0,1,2,3,4].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}
 function show(id){document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));$('#'+id).classList.add('on')}
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1800)}
 const MEM={}; let LS_OK=false;
@@ -341,7 +337,7 @@ $('#go').onclick=()=>{
 /* 2. 안내 + 미리 불러오기 */
 function startIntro(){
   const run=S.runs[cur];
-  $('#introSteps').innerHTML=stepsHTML(cur+1);
+  $('#introSteps').innerHTML=stepsHTML(cur*2+1);
   $('#introTitle').textContent=cur===0?'첫 번째 앱':'두 번째 앱';
   $('#introLead').textContent=cur===0?'아래 과업을 읽고 준비되면 시작을 눌러주세요.':'첫 번째 앱과 같은 과업이에요. 준비되면 시작을 눌러주세요.';
   $('#taskBadge').textContent=cur===0?'첫 번째 앱':'두 번째 앱';
@@ -376,7 +372,7 @@ $('#cfOk').onclick=()=>{
   run.path=tr.path.filter(s=>s[1]>=50).map(s=>`${s[0]} ${sec(s[1])}`).join(' > ');
   run.answer=`${NAMES[k]} 255`; run.answerPrice=P255[0]; run.correct=pending.size==='255'&&pending.price===P255[0];
   pending=null;t0=0;$('#confirm').classList.remove('on');$('#peek').classList.remove('on');
-  if(cur===0){cur=1;$('#betweenSteps').innerHTML=stepsHTML(1);show('vBetween')} else startSurvey();
+  startSurvey();
 };
 $('#toSecond').onclick=()=>startIntro();
 
@@ -385,15 +381,17 @@ $('#vPre').addEventListener('click',e=>{const b=e.target.closest('.sc[data-pre]'
   document.querySelectorAll(`.sc[data-pre="${b.dataset.pre}"]`).forEach(x=>x.classList.toggle('on',x===b));$('#preNext').disabled=!PRE.every(([k])=>S.pre[k])});
 $('#preNext').onclick=()=>{cur=0;startIntro()};
 
-/* 4. 사후 설문 — 실험군(세컨핸즈) 기준으로만 답함 */
+/* 4. 사후 설문 — 각 앱이 끝날 때마다, 방금 사용한 앱 기준으로 답함 */
+const APP_DESC={A:'상품을 누르면 아래에서 <u>색상·사이즈별 가격표</u>가 올라오던 앱',B:'상품 상세 페이지에서 <u>색상과 사이즈를 골라</u> 가격을 확인하던 앱'};
 function startSurvey(){
   $('#dev').innerHTML='';frame=null;
-  $('#surveySteps').innerHTML=stepsHTML(3);
-  const n=S.runs.findIndex(r=>r.app==='A')+1;
-  $('#basis').innerHTML=`<b>${n===1?'첫':'두'} 번째로 사용한 앱 기준으로 답해주세요</b>상품을 누르면 아래에서 <u>색상·사이즈별 가격표</u>가 올라오던 앱이에요. ${n===1?'두':'첫'} 번째 앱은 생각하지 말고, 이 앱에서의 경험만 떠올려 답해주세요.`;
-  S.post={};
+  const run=S.runs[cur], nth=cur===0?'첫':'두';
+  $('#surveySteps').innerHTML=stepsHTML(cur*2+2);
+  $('#surveyTitle').textContent=`사후 설문 (${cur+1}/2)`;
+  $('#basis').innerHTML=`<b>방금 사용한 ${nth} 번째 앱 기준으로 답해주세요</b>${APP_DESC[run.app]}이에요. ${cur===0?'다음 앱':'첫 번째 앱'}은 생각하지 말고, 이 앱에서의 경험만 떠올려 답해주세요.`;
+  run.post={}; S.post=run.post;
   $('#qs').innerHTML=GROUPS.map(([g,,qs])=>`<h3 class="grp">${g}</h3>`+qs.map(([no,q])=>`<div class="q"><p>${no}. ${q}</p><div class="q5">${[1,2,3,4,5].map(v=>`<button class="sc" data-q="${no}" data-v="${v}" aria-label="${no}번 ${v}점">${v}</button>`).join('')}</div><div class="q5l"><span>전혀 그렇지 않다</span><span>매우 그렇다</span></div></div>`).join('')).join('');
-  $('#q13').value='';$('#q14').value='';
+  $('#submit').textContent=cur===0?'다음':'제출';
   check(); show('vSurvey'); $('#vSurvey').scrollTop=0;
 }
 $('#vSurvey').addEventListener('click',e=>{
@@ -404,7 +402,7 @@ $('#vSurvey').addEventListener('click',e=>{
 });
 function check(){const left=QN.filter(n=>!S.post['q'+n]);$('#submit').disabled=left.length>0;$('#leftNote').textContent=left.length?`아직 답하지 않은 문항: ${left.join(', ')}번`:''}
 $('#submit').onclick=()=>{
-  S.post.q13=$('#q13').value.trim().slice(0,800); S.post.q14=$('#q14').value.trim().slice(0,800);
+  if(cur===0){cur=1;$('#betweenSteps').innerHTML=stepsHTML(2);show('vBetween');return}
   S.finished=new Date().toISOString();
   const rec=flat(S); addRecords([rec]); $('#codeOut').value=enc(rec); $('#lsWarn').style.display=LS_OK?'none':'';
   const ss=$('#sheetStatus'); if(sheetURL()){ss.style.display='';ss.className='note';ss.textContent='결과를 저장하는 중…';
@@ -427,11 +425,13 @@ function sheetURL(){
 }
 function sheetPayload(f){
   const pre=f.pre||{},po=f.post||{};
-  const participantHeader=['기록ID','이름','순서','시작','종료','연령대','시세 앱 사용 경험','온라인 구매 경험','설문 기준 앱'].concat(QN.map(n=>'Q'+n),GROUPS.map(g=>g[1]+' 평균'),['Q13 불편했던 순간','Q14 편했던 점']);
+  const pb=f.postB||{}, SVH=(pre,old)=>QN.map(n=>pre+'Q'+n).concat(GROUPS.map(g=>pre+g[1]+' 평균'),old?['Q13 불편했던 순간','Q14 편했던 점']:[]);
+  const SVV=(p,old)=>QN.map(n=>p['q'+n]??'').concat(GROUPS.map(g=>avg(p,g[2])),old?['','']:[]);
+  const participantHeader=['기록ID','이름','순서','시작','종료','연령대','시세 앱 사용 경험','온라인 구매 경험','설문 기준 앱'].concat(SVH('',1),SVH('비교군 '));
   const kst=t=>{if(!t)return '';const d=new Date(t);const z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`};
-  const participantRow=[f.id,f.pid,f.order,kst(f.started),kst(f.finished),pre.age||'',pre.useApp||'',pre.online||'','세컨핸즈 (실험군)'].concat(QN.map(n=>po['q'+n]??''),GROUPS.map(g=>avg(po,g[2])),[po.q13||'',po.q14||'']);
-  const taskHeader=['기록ID','참가자 기록ID','이름','순서','회차','앱','수행시간(초)','탭 수','선택','선택가','정답','정답 여부'].concat(STEP.map(s=>s+'(초)'),['상세 진입','시세 시트 열람','이동 경로']);
-  const taskRows=f.runs.map((r,i)=>[f.id+'-'+(i+1),f.id,f.pid,f.order,i+1,r.app,r.time,r.taps,r.chosen,r.price,r.answer,r.correct?'O':'X'].concat(STEP.map(s=>(r.steps||{})[s]??''),[r.detailVisits??'',r.sheetOpens??'',r.path||'']));
+  const participantRow=[f.id,f.pid,f.order,kst(f.started),kst(f.finished),pre.age||'',pre.useApp||'',pre.online||'','Q열=세컨핸즈 · 비교군 열=스톡룸'].concat(SVV(po,1),SVV(pb));
+  const taskHeader=['기록ID','참가자 기록ID','이름','순서','회차','앱','수행시간(초)','탭 수','선택','선택가','정답','정답 여부'].concat(STEP.map(s=>s+'(초)'),['상세 진입','시세 시트 열람','이동 경로'],SVH('이 앱 '));
+  const taskRows=f.runs.map((r,i)=>[f.id+'-'+(i+1),f.id,f.pid,f.order,i+1,r.app,r.time,r.taps,r.chosen,r.price,r.answer,r.correct?'O':'X'].concat(STEP.map(s=>(r.steps||{})[s]??''),[r.detailVisits??'',r.sheetOpens??'',r.path||''],SVV(r.app==='세컨핸즈'?po:pb)));
   return {token:SHEET_TOKEN,participantHeader,participantRow,taskHeader,taskRows};
 }
 async function sendToSheet(f){
@@ -463,23 +463,23 @@ $('#resendAll').onclick=async()=>{if(!sheetURL()){toast('구글 시트 주소가
 /* 5. 결과 */
 const COLS=['이름','순서','회차','앱','수행시간(초)','탭 수','선택','선택가','정답','정답 여부'];
 const avg=(p,qs)=>{const v=qs.map(q=>p['q'+q[0]]).filter(x=>x);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length*100)/100:''};
-function flat(s){return {id:s.id,pid:s.pid,order:s.order,started:s.started,pre:s.pre,post:s.post,finished:s.finished,runs:s.runs.map(r=>({app:APPS[r.app].short,time:r.time,taps:r.taps,chosen:r.chosen,price:r.price,answer:r.answer,correct:r.correct,steps:r.steps,detailVisits:r.detailVisits,sheetOpens:r.sheetOpens,path:r.path}))}}
+function flat(s){const sv=k=>(s.runs.find(r=>r.app===k)||{}).post||{};return {id:s.id,pid:s.pid,order:s.order,started:s.started,pre:s.pre,post:sv('A'),postB:sv('B'),finished:s.finished,runs:s.runs.map(r=>({app:APPS[r.app].short,time:r.time,taps:r.taps,chosen:r.chosen,price:r.price,answer:r.answer,correct:r.correct,steps:r.steps,detailVisits:r.detailVisits,sheetOpens:r.sheetOpens,path:r.path}))}}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function rowsOf(f){return f.runs.map((r,i)=>[f.pid,f.order,i+1,r.app,r.time,r.taps,r.chosen,r.price,r.answer,r.correct?'O':'X'])}
 const TXT=new Set([3,6,8]);
 function tableHTML(list){return `<thead><tr>${COLS.slice(2).map((c,j)=>`<th class="${TXT.has(j+2)?'t':''}">${c}</th>`).join('')}</tr></thead><tbody>${list.map(f=>rowsOf(f).map(r=>`<tr>${r.slice(2).map((v,j)=>`<td class="${j===7?(v==='O'?'ok':'ng'):''} ${TXT.has(j+2)?'t':''}">${esc(j===5?(+v).toLocaleString('ko-KR'):v)}</td>`).join('')}</tr>`).join('')).join('')}</tbody>`}
 function csv(list){const q=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-  const head=COLS.concat(STEP.map(s=>s+'(초)'),['상세 진입','시세 시트 열람','이동 경로','연령대','시세 앱 사용 경험','온라인 구매 경험','설문 기준 앱'],QN.map(n=>'Q'+n),GROUPS.map(g=>g[1]+' 평균'),['Q13 불편했던 순간','Q14 편했던 점']);
-  return [head.join(',')].concat(list.flatMap(f=>rowsOf(f).map((r,i)=>{const x=f.runs[i],st=x.steps||{},pre=f.pre||{},po=f.post||{},isA=x.app==='세컨핸즈';
-    return r.concat(STEP.map(s=>st[s]??''),[x.detailVisits??'',x.sheetOpens??'',x.path||'',pre.age||'',pre.useApp||'',pre.online||'',isA?'세컨핸즈 (실험군)':''],QN.map(n=>isA?po['q'+n]??'':''),GROUPS.map(g=>isA?avg(po,g[2]):''),[isA?po.q13||'':'',isA?po.q14||'':'']).map(q).join(',')}))).join('\n')}
+  const head=COLS.concat(STEP.map(s=>s+'(초)'),['상세 진입','시세 시트 열람','이동 경로','연령대','시세 앱 사용 경험','온라인 구매 경험','설문 앱'],QN.map(n=>'Q'+n),GROUPS.map(g=>g[1]+' 평균'));
+  return [head.join(',')].concat(list.flatMap(f=>rowsOf(f).map((r,i)=>{const x=f.runs[i],st=x.steps||{},pre=f.pre||{},isA=x.app==='세컨핸즈',po=(isA?f.post:f.postB)||{},has=QN.some(n=>po['q'+n]);
+    return r.concat(STEP.map(s=>st[s]??''),[x.detailVisits??'',x.sheetOpens??'',x.path||'',pre.age||'',pre.useApp||'',pre.online||'',has?x.app:''],QN.map(n=>po['q'+n]??''),GROUPS.map(g=>avg(po,g[2]))).map(q).join(',')}))).join('\n')}
 function renderResult(){
   const f=flat(S);
   $('#resLead').textContent=`${f.pid} · 순서 ${f.order} · ${f.pre.age} · 시세 앱 ${f.pre.useApp} · 온라인 구매 ${f.pre.online}`;
   $('#resTable').innerHTML=tableHTML([f]);
   $('#stepTable').innerHTML=`<thead><tr><th class="t">앱</th>${STEP.map(s=>`<th>${s}</th>`).join('')}<th>상세 진입</th><th>시트 열람</th></tr></thead><tbody>${f.runs.map(r=>`<tr><td class="t">${esc(r.app)}</td>${STEP.map(s=>`<td>${r.steps[s]}</td>`).join('')}<td>${r.detailVisits}</td><td>${r.sheetOpens}</td></tr>`).join('')}</tbody>`;
-  $('#surveyTable').innerHTML=`<thead><tr><th class="t">설문 (세컨핸즈 기준)</th>${QN.map(n=>`<th>Q${n}</th>`).join('')}</tr></thead><tbody><tr><td class="t">점수</td>${QN.map(n=>`<td>${f.post['q'+n]}</td>`).join('')}</tr></tbody>`;
-  $('#surveyAvg').innerHTML=GROUPS.map(g=>`<span><b>${avg(f.post,g[2])}</b> ${g[0]}</span>`).join('');
-  $('#freeList').innerHTML=`<p><b>13. 불편했던 순간</b> ${esc(f.post.q13||'(응답 없음)')}</p><p><b>14. 편했던 점</b> ${esc(f.post.q14||'(응답 없음)')}</p>`;
+  const SV=[['세컨핸즈',f.post||{}],['스톡룸',f.postB||{}]];
+  $('#surveyTable').innerHTML=`<thead><tr><th class="t">설문</th>${QN.map(n=>`<th>Q${n}</th>`).join('')}${GROUPS.map(g=>`<th>${g[1]}</th>`).join('')}</tr></thead><tbody>${SV.map(([a,p])=>`<tr><td class="t">${a}</td>${QN.map(n=>`<td>${p['q'+n]??'-'}</td>`).join('')}${GROUPS.map(g=>`<td>${avg(p,g[2])||'-'}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  $('#surveyAvg').innerHTML=GROUPS.map(g=>`<span><b>${avg(SV[0][1],g[2])||'-'}</b> vs <b>${avg(SV[1][1],g[2])||'-'}</b> ${g[0]}</span>`).join('')+'<span>세컨핸즈 vs 스톡룸</span>';
   $('#pathList').innerHTML=f.runs.map(r=>`<p><b>${esc(r.app)}</b> ${esc(r.path)}</p>`).join('');
   renderLog();
 }
